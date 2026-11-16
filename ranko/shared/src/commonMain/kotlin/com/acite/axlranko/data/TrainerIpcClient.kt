@@ -1302,13 +1302,17 @@ class TrainerIpcClient {
                         if (wsHost != host || wsPort != port) {
                             throw IllegalStateException("endpoint changed while connecting")
                         }
+                        var conn: WsConnection? = null
                         try {
-                            val conn = withTimeout(5.seconds) { transport.connect(host, port) }
-                            connection = conn
+                            conn = withTimeout(5.seconds) { transport.connect(host, port) }
                             startReader(conn)
-                            handshake()
+                            handshake(conn)
+                            connection = conn
                             return@withContext
                         } catch (e: Exception) {
+                            readerJob?.cancel()
+                            readerJob = null
+                            conn?.close()
                             last = e
                             if (e is HelperBusyException) {
                                 // The helper is up and someone else owns it: retrying or spawning
@@ -1355,18 +1359,19 @@ class TrainerIpcClient {
          * another Chromatrix (or the web companion) is on this helper, and the message says which and
          * since when. Nothing else is sent on a refused connection, and the socket is dropped.
          */
-        private suspend fun handshake() {
+        private suspend fun handshake(conn: WsConnection) {
             val id = idMutex.withLock { nextId++ }
             val deferred = CompletableDeferred<IpcResponse>()
             waitersMutex.withLock { waiters[id] = deferred }
             try {
-                val conn = connection ?: error("IPC WebSocket is not available (${kind.label})")
                 val hello = buildJsonObject {
                     put("client", clientName)
                     put("instance", instanceId)
                     put("lane", kind.label)
                 }
-                conn.send(json.encodeToString(IpcRequest.serializer(), IpcRequest(id, "hello", hello)))
+                writeMutex.withLock {
+                    conn.send(json.encodeToString(IpcRequest.serializer(), IpcRequest(id, "hello", hello)))
+                }
                 val response = withTimeoutOrNull(HELLO_TIMEOUT_MILLIS) { deferred.await() }
                     ?: error("the helper did not answer the hello within ${HELLO_TIMEOUT_MILLIS / 1000} s")
                 if (!response.ok) {
@@ -1378,9 +1383,6 @@ class TrainerIpcClient {
                     if (response.error?.startsWith("unknown method") == true) return
                     throw IllegalStateException(response.error ?: "the helper refused this connection")
                 }
-            } catch (e: Exception) {
-                close()
-                throw e
             } finally {
                 waitersMutex.withLock { waiters.remove(id) }
             }

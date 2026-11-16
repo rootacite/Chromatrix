@@ -132,10 +132,12 @@ class ClientSessionRulesTest(unittest.TestCase):
         """A script's second connection is not a second client; a named one still is."""
         self.assertTrue(self.session.hello("", "")[0])
         self.assertTrue(self.session.hello("", "")[0])
+        self.assertGreater(self.session.since, 0.0)
         ok, payload = self.session.hello("chromatrix-desktop", "a-1")
         self.assertFalse(ok)
         self.assertEqual("CLIENT_BUSY", payload["code"])
         self.assertIn("unnamed client", payload["error"])
+        self.assertNotIn("(since ?)", payload["error"])
 
     def test_releasing_counts_down_and_info_follows(self):
         self.session.hello("chromatrix-desktop", "a-1")
@@ -205,6 +207,27 @@ class WsHandlerAdmissionTest(unittest.TestCase):
         self.assertTrue(conn.replies[1]["ok"])
         self.assertEqual("a-1", conn.replies[1]["result"]["instance"])
         self.assertEqual(1, conn.replies[1]["result"]["connections"], "a second hello is not a lane")
+
+    def test_early_request_upgrades_session_when_hello_arrives(self):
+        """If a data request races ahead of hello, hello still claims the session under its instance."""
+        conn1 = FakeConnection([
+            request(1, "ping"),
+            self.hello(2, "chromatrix-desktop", "a-1", lane="control"),
+        ])
+        t1 = threading.Thread(target=api._ws_handler, args=(conn1,), kwargs={"networks": [], "session": self.session})
+        t1.start()
+        t1.join(timeout=1.0)
+        self.assertEqual("a-1", self.session.instance)
+        self.assertEqual("chromatrix-desktop", self.session.client)
+        # Now a second lane from the same instance connects with hello; it must be admitted, not refused!
+        conn2 = FakeConnection([
+            self.hello(1, "chromatrix-desktop", "a-1", lane="poll"),
+        ])
+        t2 = threading.Thread(target=api._ws_handler, args=(conn2,), kwargs={"networks": [], "session": self.session})
+        t2.start()
+        t2.join(timeout=1.0)
+        self.assertTrue(conn2.replies[0]["ok"], conn2.replies[0])
+        self.assertEqual("a-1", conn2.replies[0]["result"]["instance"])
 
     def test_the_connection_count_falls_when_a_connection_ends(self):
         self.run_handler([self.hello(1, "chromatrix-desktop", "a-1")])

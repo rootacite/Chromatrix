@@ -3333,6 +3333,9 @@ class ClientSession:
                 self.client = client
                 self.since = now
                 self.connections = 0
+            elif self.connections == 0:
+                self.since = now
+                self.client = client
             if self.connections >= _MAX_SESSION_CONNECTIONS:
                 return False, {
                     "code": "CLIENT_BUSY",
@@ -3532,16 +3535,25 @@ def _ws_handler(
                 req_id = req.get("id")
                 method = req.get("method")
                 if method == "hello":
+                    params = req.get("params") or {}
+                    if not isinstance(params, dict):
+                        raise ValueError("params must be an object")
+                    client_str = str(params.get("client") or "")
+                    instance_str = str(params.get("instance") or "")
                     if admitted:
+                        if active.instance == "" and instance_str != "":
+                            with active._lock:
+                                if active.instance == "":
+                                    active.instance = instance_str
+                                    active.client = client_str
+                                    if not active.since:
+                                        active.since = active.clock()
                         payload = active.info()
                         ok = True
                     else:
-                        params = req.get("params") or {}
-                        if not isinstance(params, dict):
-                            raise ValueError("params must be an object")
                         ok, payload = active.hello(
-                            str(params.get("client") or ""),
-                            str(params.get("instance") or ""),
+                            client_str,
+                            instance_str,
                         )
                     if not ok:
                         print(f"api.py refused a second client: {payload['error']}", file=sys.stderr)
