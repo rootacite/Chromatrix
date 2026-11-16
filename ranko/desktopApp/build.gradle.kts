@@ -24,7 +24,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "com.acite.axlranko"
-            packageVersion = "3.4.1"
+            packageVersion = "3.5.0"
             linux {
                 iconFile.set(project.file("icons/app_icon.png"))
             }

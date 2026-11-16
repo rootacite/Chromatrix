@@ -70,6 +70,9 @@ def build_unet_optimizer(cfg: TrainConfig, params):
 def build_te_optimizer(cfg: TrainConfig, params):
     # Schedule-Free AdamW like the UNet, with its own warmup (`te_warmup_steps`); `eps` keeps the
     # library default (1e-8).
+    params = list(params)
+    if not params:
+        return None
     AdamWScheduleFree = _schedule_free_class()
     return AdamWScheduleFree(
         params,

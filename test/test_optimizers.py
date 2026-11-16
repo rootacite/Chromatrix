@@ -117,6 +117,32 @@ class PrepareSlotsTest(unittest.TestCase):
         self.assertEqual(cfg.unet_learning_rate, prepared[1 + n_te].param_groups[0]["lr"])
         self.assertEqual(cfg.te_learning_rate, prepared[2 + n_te].param_groups[0]["lr"])
 
+    def test_the_prepared_slots_with_frozen_te_return_none(self):
+        from accelerate import Accelerator
+
+        cfg = _cfg()
+        denoise = torch.nn.Linear(4, 4)
+        text_encoders = [torch.nn.Linear(4, 4), torch.nn.Linear(4, 4)]
+        denoise_optimizer = build_unet_optimizer(cfg, denoise.parameters())
+        te_optimizer = None
+
+        accelerator = Accelerator(mixed_precision="no", device_placement=False)
+        n_te = len(text_encoders)
+        prepared = accelerator.prepare(
+            denoise,
+            *text_encoders,
+            denoise_optimizer,
+            te_optimizer,
+        )
+
+        self.assertEqual(1 + n_te + 2, len(prepared))
+        self.assertEqual(cfg.unet_learning_rate, prepared[1 + n_te].param_groups[0]["lr"])
+        self.assertIsNone(prepared[2 + n_te])
+
+    def test_build_te_optimizer_with_empty_params_returns_none(self):
+        cfg = _cfg()
+        self.assertIsNone(build_te_optimizer(cfg, []))
+
 
 class TeWarmupStepsConfigTest(unittest.TestCase):
     """`te_warmup_steps` is the key; the `[training].lr_warmup_steps` it replaced still works."""

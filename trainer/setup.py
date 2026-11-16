@@ -103,7 +103,8 @@ def build_optimizers(
     ]
 
     denoise_optimizer = build_unet_optimizer(cfg, denoise_params)
-    te_optimizer = build_te_optimizer(cfg, te_params)
+    te_trainable = float(getattr(cfg, "te_learning_rate", 0.0) or 0.0) > 0.0
+    te_optimizer = build_te_optimizer(cfg, te_params) if te_trainable and te_params else None
     return denoise_optimizer, te_optimizer
 
 

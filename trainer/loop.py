@@ -39,6 +39,8 @@ _val_loss_recorder = LossRecorder()
 
 def _scheduled_lr(optimizer: Any) -> float:
     """The LR Schedule-Free last applied (`scheduled_lr`, its warmup ramp included)."""
+    if optimizer is None:
+        return 0.0
     group = optimizer.param_groups[0]
     return group.get("scheduled_lr", group["lr"])
 
@@ -424,10 +426,13 @@ def train_one_epoch(
     denoise.train()
     if hasattr(denoise_optimizer, "train"):
         denoise_optimizer.train()
-    if hasattr(te_optimizer, "train"):
+    if te_optimizer is not None and hasattr(te_optimizer, "train"):
         te_optimizer.train()
     for te in text_encoders:
-        te.train()
+        if any(p.requires_grad for p in te.parameters()):
+            te.train()
+        else:
+            te.eval()
 
     denoise_clip_params = [p for p in denoise.parameters() if p.requires_grad]
     te_clip_params = [
@@ -444,8 +449,13 @@ def train_one_epoch(
     # epoch's worth when the epoch length is not a multiple of `val_interval`.
     val_point_in_epoch = 0
 
+    trainable_models = [
+        m for m in (denoise, *text_encoders)
+        if any(p.requires_grad for p in m.parameters())
+    ]
+
     for batch in artifacts.dataloader:
-        with accelerator.accumulate(denoise, *text_encoders):
+        with accelerator.accumulate(*trainable_models):
             groups = group_indices_by_bucket(batch)
 
             batch_loss_sum: torch.Tensor | None = None
@@ -480,12 +490,16 @@ def train_one_epoch(
                 batch_item_count += len(indices)
 
             if accelerator.sync_gradients:
-                accelerator.clip_grad_norm_(denoise_clip_params, cfg.unet_max_grad_norm)
-                accelerator.clip_grad_norm_(te_clip_params, cfg.te_max_grad_norm)
+                if denoise_clip_params:
+                    accelerator.clip_grad_norm_(denoise_clip_params, cfg.unet_max_grad_norm)
+                if te_clip_params:
+                    accelerator.clip_grad_norm_(te_clip_params, cfg.te_max_grad_norm)
                 denoise_optimizer.step()
-                te_optimizer.step()
+                if te_optimizer is not None:
+                    te_optimizer.step()
                 denoise_optimizer.zero_grad(set_to_none=True)
-                te_optimizer.zero_grad(set_to_none=True)
+                if te_optimizer is not None:
+                    te_optimizer.zero_grad(set_to_none=True)
 
         if accelerator.sync_gradients:
             global_step += 1

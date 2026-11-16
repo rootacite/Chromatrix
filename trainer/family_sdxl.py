@@ -437,10 +437,15 @@ class SdxlFamily:
                 else _STANDARD_UNET_LORA_TARGETS
             ),
         )
+        te_trainable = float(getattr(cfg, "te_learning_rate", 0.0) or 0.0) > 0.0
         tes = [get_peft_model(te, te_lora_config()) for te in modules.text_encoders]
-        if bool(getattr(cfg, "gradient_checkpointing_te", True)):
+        if te_trainable:
+            if bool(getattr(cfg, "gradient_checkpointing_te", True)):
+                for te in tes:
+                    enable_te_gradient_checkpointing(te)
+        else:
             for te in tes:
-                enable_te_gradient_checkpointing(te)
+                te.requires_grad_(False)
         denoise = get_peft_model(modules.denoise, unet_lora_config)
         if network_type == "locon":
             conv_config = LoraConfig(
@@ -543,6 +548,11 @@ class SdxlFamily:
                 cfg.network_alpha,
             )
 
+        te_trainable = float(getattr(cfg, "te_learning_rate", 0.0) or 0.0) > 0.0
+        if not te_trainable:
+            for te in modules.text_encoders:
+                te.requires_grad_(False)
+
         step = _parse_int(metadata.get("ss_steps"))
         epoch = _parse_int(metadata.get("ss_epoch"))
         # stderr: start_train.sh keeps stdout free for the IPC-less launcher filter.
@@ -602,17 +612,23 @@ class SdxlFamily:
     ) -> tuple[torch.Tensor, torch.Tensor]:
         tokenizer_1, tokenizer_2 = modules.tokenizers
         text_encoder_1, text_encoder_2 = modules.text_encoders
-        prompt_embeds, pooled_prompt_embeds, _ = encode_prompt_batch(
-            prompts=prompts,
-            tokenizer_1=tokenizer_1,
-            tokenizer_2=tokenizer_2,
-            text_encoder_1=text_encoder_1,
-            text_encoder_2=text_encoder_2,
-            clip_skip=cfg.clip_skip,
-            max_token_length=cfg.max_token_length,
-            device=device,
-            dtype=dtype,
+        te_trainable = any(
+            p.requires_grad
+            for te in modules.text_encoders
+            for p in te.parameters()
         )
+        with torch.set_grad_enabled(te_trainable):
+            prompt_embeds, pooled_prompt_embeds, _ = encode_prompt_batch(
+                prompts=prompts,
+                tokenizer_1=tokenizer_1,
+                tokenizer_2=tokenizer_2,
+                text_encoder_1=text_encoder_1,
+                text_encoder_2=text_encoder_2,
+                clip_skip=cfg.clip_skip,
+                max_token_length=cfg.max_token_length,
+                device=device,
+                dtype=dtype,
+            )
         return prompt_embeds, pooled_prompt_embeds
 
     def prediction_type(self, cfg: Any) -> str:
