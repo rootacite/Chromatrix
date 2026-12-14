@@ -268,15 +268,20 @@ internal fun sampleBlindTestPair(
     )
 }
 
-/** Compute leaderboard rows for all pinned checkpoints. */
+/** Compute leaderboard rows for checkpoints. */
 internal fun computeLeaderboard(
     pinnedCheckpoints: List<CheckpointItem>,
     state: BlindTestState?,
 ): List<BlindTestLeaderboardRow> {
     val ratings = state?.ratings.orEmpty()
+    fun norm(p: String): String = p.trim().trimEnd('/').replace('\\', '/')
 
     val rows = pinnedCheckpoints.map { cp ->
-        val record = ratings[cp.path] ?: BlindTestCheckpointRating()
+        val cpNorm = norm(cp.path)
+        val record = ratings[cp.path]
+            ?: ratings[cpNorm]
+            ?: ratings.entries.firstOrNull { norm(it.key) == cpNorm }?.value
+            ?: BlindTestCheckpointRating()
         val r = record.rating
         val u = record.uncertainty
         val conservative = r - 1.0 * u
@@ -297,9 +302,10 @@ internal fun computeLeaderboard(
         )
     }
 
-    // Sorted descending by Elo rating, then by win rate, then by lowest uncertainty
+    // Sorted descending by whether matches were played, then Elo rating, then by win rate, then by lowest uncertainty
     val sorted = rows.sortedWith(
-        compareByDescending<BlindTestLeaderboardRow> { it.rating }
+        compareByDescending<BlindTestLeaderboardRow> { it.matches > 0 }
+            .thenByDescending { it.rating }
             .thenByDescending { it.winRate }
             .thenBy { it.uncertainty }
     )

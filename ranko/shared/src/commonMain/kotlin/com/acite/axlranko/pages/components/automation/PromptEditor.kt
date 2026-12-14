@@ -3,22 +3,24 @@ package com.acite.axlranko.pages.components.automation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,10 +29,16 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,9 +69,13 @@ import com.acite.axlranko.ui.components.CapsuleButton
 import com.acite.axlranko.ui.components.CapsuleChoice
 import com.acite.axlranko.ui.components.PorcelainCard
 import com.acite.axlranko.ui.components.rankoFieldColors
+import com.acite.axlranko.ui.pointerIconHand
 import com.acite.axlranko.ui.theme.rankoColors
 import com.acite.axlranko.ui.theme.rankoTokens
+import com.acite.axlranko.util.copyTextToClipboard
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Everything a prompt page widget needs to write back into the current spec. */
 class PromptEditorActions(
@@ -264,6 +276,7 @@ private fun SingleRowList(
                     label = optionLabel(entry, lang),
                     checked = entry.key == selected,
                     onClick = { onSelect(if (entry.key == selected) emptyList() else entry.key) },
+                    onCopy = { copyTextToClipboard(entry.blob.ifBlank { optionLabel(entry, lang) }) },
                 )
             }
         }
@@ -271,8 +284,15 @@ private fun SingleRowList(
 }
 
 @Composable
-private fun TickRow(label: String, checked: Boolean, onClick: () -> Unit) {
+private fun TickRow(
+    label: String,
+    checked: Boolean,
+    onClick: () -> Unit,
+    onCopy: (() -> Unit)? = null,
+) {
     val colors = rankoColors
+    var copied by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -296,6 +316,40 @@ private fun TickRow(label: String, checked: Boolean, onClick: () -> Unit) {
             }
         }
         Text(text = label, color = colors.text, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        if (onCopy != null) {
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(if (copied) colors.accentPink.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.04f))
+                    .clickable {
+                        onCopy()
+                        copied = true
+                        coroutineScope.launch {
+                            delay(1200)
+                            copied = false
+                        }
+                    }
+                    .pointerHoverIcon(pointerIconHand),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (copied) {
+                    Icon(
+                        Icons.Default.Check,
+                        contentDescription = "Copied",
+                        tint = colors.accentPink,
+                        modifier = Modifier.size(13.dp),
+                    )
+                } else {
+                    Icon(
+                        Icons.Default.ContentCopy,
+                        contentDescription = "Copy prompt",
+                        tint = colors.textDim.copy(alpha = 0.85f),
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -477,6 +531,7 @@ fun PromptPageEditor(
                                     else -> actions.togglePose(entry.key)
                                 }
                             },
+                            onCopy = { copyTextToClipboard(entry.blob.ifBlank { optionLabel(entry, lang) }) },
                         )
                     }
                 }

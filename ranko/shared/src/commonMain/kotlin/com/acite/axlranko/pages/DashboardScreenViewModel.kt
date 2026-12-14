@@ -12,6 +12,7 @@ import com.acite.axlranko.model.CheckpointExport
 import com.acite.axlranko.model.CheckpointItem
 import com.acite.axlranko.model.CheckpointSend
 import com.acite.axlranko.model.CheckpointSendResult
+import com.acite.axlranko.model.CheckpointSortMode
 import com.acite.axlranko.model.DashboardUiState
 import com.acite.axlranko.model.EvaluationTarget
 import com.acite.axlranko.model.GeneratedSampleJob
@@ -177,9 +178,26 @@ class DashboardScreenViewModel(
                 pinsError = null,
                 latestStats = JsonObject(emptyMap()),
                 metrics = emptyMap(),
+                blindTestState = null,
+                expandedSampleCards = emptySet(),
             )
         }
         refreshNow()
+    }
+
+    fun toggleSampleCardExpanded(rowKey: String) {
+        _uiState.update { state ->
+            val next = if (rowKey in state.expandedSampleCards) {
+                state.expandedSampleCards - rowKey
+            } else {
+                state.expandedSampleCards + rowKey
+            }
+            state.copy(expandedSampleCards = next)
+        }
+    }
+
+    fun setCheckpointSortMode(mode: CheckpointSortMode) {
+        _uiState.update { it.copy(checkpointSortMode = mode) }
     }
 
     fun toggleAutoRefresh(enabled: Boolean) {
@@ -1639,6 +1657,11 @@ class DashboardScreenViewModel(
                     }
                 }.getOrNull()
             }
+            val blindTest = runCatching {
+                withContext(IoDispatcher) {
+                    ipc.blindTestRatings(name = shownName, runId = shown?.runId)
+                }
+            }.getOrNull()
             val trainStatus = withContext(IoDispatcher) { ipc.trainStatus() }
             if (_uiState.value.runId != null && _uiState.value.runId != dashboard.runId) {
                 chartInteractions.resetAll()
@@ -1685,6 +1708,7 @@ class DashboardScreenViewModel(
                     previewIndex = newPreview,
                     trainStatus = trainStatus,
                     pendingCommand = resolvedPending(state.pendingCommand, trainStatus.status),
+                    blindTestState = blindTest ?: state.blindTestState,
                 )
             }
         } catch (e: Exception) {

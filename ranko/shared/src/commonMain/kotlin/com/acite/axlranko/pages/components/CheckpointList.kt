@@ -22,7 +22,46 @@ internal data class CheckpointRow(
     val running: GeneratedSampleJob?,
     /** True when the user pinned this checkpoint; pinned rows lead the section. */
     val pinned: Boolean = false,
+    /** Blind test ranking and rating for this checkpoint, if evaluated. */
+    val blindTest: BlindTestLeaderboardRow? = null,
 )
+
+/**
+ * Attaches blind test leaderboard records to checkpoint rows.
+ */
+internal fun attachBlindTestLeaderboard(
+    rows: List<CheckpointRow>,
+    leaderboard: List<BlindTestLeaderboardRow>,
+): List<CheckpointRow> {
+    if (leaderboard.isEmpty()) return rows
+    fun norm(p: String): String = p.trim().trimEnd('/').replace('\\', '/')
+    val byPath = leaderboard.associateBy { norm(it.checkpointPath) }
+    return rows.map { row ->
+        val blindRow = row.checkpoint?.path?.let { byPath[norm(it)] }
+        if (blindRow != null && blindRow.matches > 0) {
+            row.copy(blindTest = blindRow)
+        } else {
+            row
+        }
+    }
+}
+
+/**
+ * Sorts checkpoint rows by Blind Test rating descending, win rate descending, uncertainty ascending.
+ * Checkpoints not evaluated in Blind Test follow, ordered by newest step first.
+ */
+internal fun sortCheckpointRowsByBlindTest(
+    rows: List<CheckpointRow>,
+): List<CheckpointRow> {
+    return rows.sortedWith(
+        compareByDescending<CheckpointRow> { (it.blindTest?.matches ?: 0) > 0 }
+            .thenByDescending { it.blindTest?.rating ?: Double.NEGATIVE_INFINITY }
+            .thenByDescending { it.blindTest?.winRate ?: 0.0 }
+            .thenBy { it.blindTest?.uncertainty ?: Double.MAX_VALUE }
+            .thenByDescending { it.step ?: 0 }
+    )
+}
+
 
 /**
  * The Checkpoints section, in the order [checkpoints] arrived (newest step first), with the

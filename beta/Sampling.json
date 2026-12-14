@@ -5,7 +5,7 @@
         "224",
         0
       ],
-      "steps": 50,
+      "steps": 35,
       "cfg": 6,
       "sampler_name": "euler_ancestral",
       "scheduler": "normal",
@@ -29,7 +29,9 @@
     },
     "class_type": "KSampler",
     "_meta": {
-      "title": "KSampler"
+      "title": "KSampler",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
     }
   },
   "21": {
@@ -45,7 +47,9 @@
     },
     "class_type": "VAEDecode",
     "_meta": {
-      "title": "VAE Decode"
+      "title": "VAE Decode",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
     }
   },
   "215": {
@@ -58,12 +62,14 @@
     },
     "class_type": "CLIPTextEncode",
     "_meta": {
-      "title": "CLIP Text Encode (Prompt)"
+      "title": "CLIP Text Encode (Prompt)",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
     }
   },
   "216": {
     "inputs": {
-      "text": "worst quality, low quality, deformed, bad anatomy, out of frame, logo, watermark, censorship, internal, gore, horror, non-human, monster, alien, zombie, fused fingers, distorted anatomy, bad composition, bad quality, dead eyes, (censored, mosaic censoring:1.2), (pointy chin, sharp chin, sharp jawline:1.2), (v-shaped face:1.1),",
+      "text": "worst quality, bad quality, bad anatomy, fused fingers, watermark, logo, dead eyes",
       "clip": [
         "207:219",
         1
@@ -71,7 +77,9 @@
     },
     "class_type": "CLIPTextEncode",
     "_meta": {
-      "title": "CLIP Text Encode (Prompt)"
+      "title": "CLIP Text Encode (Prompt)",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
     }
   },
   "217": {
@@ -82,7 +90,9 @@
     },
     "class_type": "EmptyLatentImage",
     "_meta": {
-      "title": "Empty Latent Image"
+      "title": "Empty Latent Image",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
     }
   },
   "222": {
@@ -98,7 +108,9 @@
     },
     "class_type": "SaveImage",
     "_meta": {
-      "title": "Save Image"
+      "title": "Save Image",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
     }
   },
   "224": {
@@ -153,7 +165,9 @@
     },
     "class_type": "LoraLoader",
     "_meta": {
-      "title": "Load LoRA (Model and CLIP)"
+      "title": "Load LoRA (Model and CLIP)",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
     }
   },
   "207:208": {
@@ -166,7 +180,9 @@
     },
     "class_type": "RescaleCFG",
     "_meta": {
-      "title": "RescaleCFG"
+      "title": "RescaleCFG",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
     }
   },
   "207:266": {

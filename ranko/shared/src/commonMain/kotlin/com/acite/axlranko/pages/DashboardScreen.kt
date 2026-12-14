@@ -2,6 +2,7 @@ package com.acite.axlranko.pages
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -35,12 +36,15 @@ import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
@@ -55,6 +59,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -171,8 +176,12 @@ import com.acite.axlranko.pages.components.smoothAvgLoss
 import com.acite.axlranko.pages.components.checkpointRowKey
 import com.acite.axlranko.pages.components.checkpointSteps
 import com.acite.axlranko.pages.components.checkpointsInRange
+import com.acite.axlranko.model.CheckpointSortMode
+import com.acite.axlranko.pages.components.attachBlindTestLeaderboard
 import com.acite.axlranko.pages.components.checkpointRowLabel
 import com.acite.axlranko.pages.components.checkpointRows
+import com.acite.axlranko.pages.components.computeLeaderboard
+import com.acite.axlranko.pages.components.sortCheckpointRowsByBlindTest
 import com.acite.axlranko.pages.components.cardEvaluation
 import com.acite.axlranko.pages.components.clampPanelOrigin
 import com.acite.axlranko.pages.components.clampPanelSize
@@ -280,6 +289,35 @@ fun DashboardScreen(
             val valAvgLossSpark = remember(uiState.metrics) {
                 smoothAvgLoss(uiState.metrics["Val/Avg_Loss"].orEmpty())
             }
+            val pinnedPaths = remember(uiState.checkpointPins) {
+                uiState.checkpointPins.map { it.path }.toSet()
+            }
+            val rawCheckpointCards = remember(uiState.checkpoints, uiState.samples, uiState.generatedJobs, pinnedPaths) {
+                checkpointRows(
+                    checkpoints = uiState.checkpoints,
+                    samples = uiState.samples,
+                    jobs = uiState.generatedJobs,
+                    pinned = pinnedPaths,
+                )
+            }
+            val allCheckpoints = remember(uiState.checkpoints, rawCheckpointCards) {
+                (uiState.checkpoints + rawCheckpointCards.mapNotNull { it.checkpoint }).distinctBy { it.path }
+            }
+            val leaderboard = remember(allCheckpoints, uiState.blindTestState) {
+                if (uiState.blindTestState != null && allCheckpoints.isNotEmpty()) {
+                    computeLeaderboard(allCheckpoints, uiState.blindTestState)
+                } else {
+                    emptyList()
+                }
+            }
+            val checkpointCards = remember(rawCheckpointCards, leaderboard, uiState.checkpointSortMode) {
+                val attached = attachBlindTestLeaderboard(rawCheckpointCards, leaderboard)
+                if (uiState.checkpointSortMode == CheckpointSortMode.BLIND_TEST) {
+                    sortCheckpointRowsByBlindTest(attached)
+                } else {
+                    attached
+                }
+            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
@@ -375,7 +413,63 @@ fun DashboardScreen(
                 }
 
                 item {
-                    DashboardSectionHeader("Checkpoints")
+                    if (portrait) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            DashboardSectionHeader("Checkpoints")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "Sort:",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = rankoColors.textDim,
+                                )
+                                CapsuleButton(
+                                    text = "Step",
+                                    onClick = { viewModel.setCheckpointSortMode(CheckpointSortMode.DEFAULT) },
+                                    emphasized = uiState.checkpointSortMode == CheckpointSortMode.DEFAULT,
+                                    compact = true,
+                                )
+                                CapsuleButton(
+                                    text = "🏆 Blind Test",
+                                    onClick = { viewModel.setCheckpointSortMode(CheckpointSortMode.BLIND_TEST) },
+                                    emphasized = uiState.checkpointSortMode == CheckpointSortMode.BLIND_TEST,
+                                    compact = true,
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            DashboardSectionHeader("Checkpoints")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "Sort:",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = rankoColors.textDim,
+                                )
+                                CapsuleButton(
+                                    text = "Step",
+                                    onClick = { viewModel.setCheckpointSortMode(CheckpointSortMode.DEFAULT) },
+                                    emphasized = uiState.checkpointSortMode == CheckpointSortMode.DEFAULT,
+                                    compact = true,
+                                )
+                                CapsuleButton(
+                                    text = "🏆 Blind Test",
+                                    onClick = { viewModel.setCheckpointSortMode(CheckpointSortMode.BLIND_TEST) },
+                                    emphasized = uiState.checkpointSortMode == CheckpointSortMode.BLIND_TEST,
+                                    compact = true,
+                                )
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(4.dp))
                     // The thumbnail edge this section's cards draw at; released and stored with the
                     // rest of the run's chart view (`sample_thumb_dp`).
@@ -389,13 +483,6 @@ fun DashboardScreen(
                     )
                 }
 
-                val pinnedPaths = uiState.checkpointPins.map { it.path }.toSet()
-                val checkpointCards = checkpointRows(
-                    checkpoints = uiState.checkpoints,
-                    samples = uiState.samples,
-                    jobs = uiState.generatedJobs,
-                    pinned = pinnedPaths,
-                )
                 // A generation of its own keeps the card busy, so the buttons follow both rules.
                 val runningBatchJob = runningBatch(uiState.generatedJobs)
                 val gpuFree = generationAllowed(uiState.trainStatus) && runningJob(uiState.generatedJobs) == null
@@ -535,9 +622,12 @@ fun DashboardScreen(
                     val pinnedCards = checkpointCards.filter { it.pinned }
                     val restCards = checkpointCards.filterNot { it.pinned }
                     val card: @Composable (CheckpointRow) -> Unit = { row ->
+                        val cardKey = checkpointRowKey(row)
                         CheckpointRowCard(
                             portrait = portrait,
                             row = row,
+                            samplesExpanded = cardKey in uiState.expandedSampleCards,
+                            onToggleSamplesExpanded = { viewModel.toggleSampleCardExpanded(cardKey) },
                             spark = avgLossSpark,
                             valSpark = valAvgLossSpark,
                             saveEveryNSteps = uiState.runSaveEveryNSteps,
@@ -591,16 +681,20 @@ fun DashboardScreen(
                             onClearSamples = viewModel::clearCheckpointSamples,
                         )
                     }
-                    items(pinnedCards, key = { checkpointRowKey(it) }) { row -> card(row) }
-                    if (pinnedCards.isNotEmpty() && restCards.isNotEmpty()) {
-                        item {
-                            CheckpointsDivider(
-                                pinned = pinnedCards.size,
-                                rest = restCards.size,
-                            )
+                    if (uiState.checkpointSortMode == CheckpointSortMode.BLIND_TEST) {
+                        items(checkpointCards, key = { checkpointRowKey(it) }) { row -> card(row) }
+                    } else {
+                        items(pinnedCards, key = { checkpointRowKey(it) }) { row -> card(row) }
+                        if (pinnedCards.isNotEmpty() && restCards.isNotEmpty()) {
+                            item {
+                                CheckpointsDivider(
+                                    pinned = pinnedCards.size,
+                                    rest = restCards.size,
+                                )
+                            }
                         }
+                        items(restCards, key = { checkpointRowKey(it) }) { row -> card(row) }
                     }
-                    items(restCards, key = { checkpointRowKey(it) }) { row -> card(row) }
                 }
 
                 item { Spacer(Modifier.height(24.dp)) }
@@ -1735,6 +1829,8 @@ internal fun SendToAutomationStatus(inFlight: Boolean, result: CheckpointSendRes
 internal fun CheckpointRowCard(
     portrait: Boolean = false,
     row: CheckpointRow,
+    samplesExpanded: Boolean = false,
+    onToggleSamplesExpanded: (() -> Unit)? = null,
     spark: List<SparkPoint> = emptyList(),
     /** The run's Val/Avg_Loss at the same smooth; drawn gray beside [spark], empty for no curve. */
     valSpark: List<SparkPoint> = emptyList(),
@@ -1790,9 +1886,15 @@ internal fun CheckpointRowCard(
     val sending = sendInFlightPath != null && sendInFlightPath == checkpoint?.path
     val sentResult = sendResult?.takeIf { it.path == checkpoint?.path }
     var confirmClear by remember(checkpoint?.path) { mutableStateOf(false) }
-    // A card's images are long when a run rendered many passes; the header row above them folds
-    // the columns away. Expanded is what the card always did before the button existed.
-    var samplesExpanded by remember(checkpoint?.path) { mutableStateOf(true) }
+    var localExpanded by remember(checkpointRowKey(row)) { mutableStateOf(false) }
+    val isExpanded = onToggleSamplesExpanded?.let { samplesExpanded } ?: localExpanded
+    val toggleExpanded = {
+        if (onToggleSamplesExpanded != null) {
+            onToggleSamplesExpanded()
+        } else {
+            localExpanded = !localExpanded
+        }
+    }
 
     PorcelainCard(emphasized = row.pinned) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1800,6 +1902,7 @@ internal fun CheckpointRowCard(
             val cadence = saveEveryNSteps?.takeIf { it > 0 }
             @Composable
             fun Titles(modifier: Modifier) {
+            val bt = row.blindTest
             Column(
                 modifier = modifier,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1842,6 +1945,35 @@ internal fun CheckpointRowCard(
                         )
                     }
                 }
+                if (bt != null && bt.matches > 0) {
+                    val rank = bt.rank
+                    val eloRounded = bt.rating.roundToInt()
+                    val (badgeBg, badgeFg, badgeText) = when (rank) {
+                        1 -> Triple(Color(0xFFFFD700).copy(alpha = 0.22f), Color(0xFFFFD700), "🏆 #1 · $eloRounded Elo")
+                        2 -> Triple(Color(0xFF90CAF9).copy(alpha = 0.22f), Color(0xFF90CAF9), "🥈 #2 · $eloRounded Elo")
+                        3 -> Triple(Color(0xFFFFB74D).copy(alpha = 0.22f), Color(0xFFFFB74D), "🥉 #3 · $eloRounded Elo")
+                        else -> Triple(colors.bgCard, colors.textDim, "#$rank · $eloRounded Elo")
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(rankoTokens.capsule)
+                            .background(badgeBg)
+                            .border(
+                                BorderStroke(1.dp, if (rank <= 3) badgeFg.copy(alpha = 0.6f) else colors.stroke),
+                                rankoTokens.capsule,
+                            )
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (rank <= 3) FontWeight.Bold else FontWeight.SemiBold,
+                            color = badgeFg,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
                 Text(
                     text = checkpoint?.dir ?: "samples only",
                     style = MaterialTheme.typography.titleSmall,
@@ -1855,8 +1987,12 @@ internal fun CheckpointRowCard(
             }
 
             if (checkpoint != null) {
+                val btSubtitle = bt?.takeIf { it.matches > 0 }?.let {
+                    val winPct = (it.winRate * 100).roundToInt()
+                    " · Blind Test: $winPct% Win (${it.wins}W-${it.losses}L, ${it.matches} matches)"
+                }.orEmpty()
                 Text(
-                    text = checkpointSubtitle(checkpoint),
+                    text = checkpointSubtitle(checkpoint) + btSubtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.text,
                     maxLines = if (portrait) 1 else Int.MAX_VALUE,
@@ -2056,26 +2192,29 @@ internal fun CheckpointRowCard(
                 )
             } else {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = toggleExpanded)
+                        .padding(vertical = 2.dp, horizontal = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Default.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = if (isExpanded) "Collapse samples" else "Expand samples",
+                        tint = colors.textDim,
+                        modifier = Modifier.size(18.dp),
+                    )
                     Text(
                         text = if (slots.size == 1) "1 image" else "${slots.size} images",
                         style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
                         color = colors.textDim,
                         maxLines = 1,
                         softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    CapsuleButton(
-                        text = if (samplesExpanded) "Hide" else "Show",
-                        onClick = { samplesExpanded = !samplesExpanded },
-                        compact = true,
                     )
                 }
-                if (samplesExpanded) {
+                if (isExpanded) {
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(sampleScroll),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -2124,6 +2263,66 @@ internal fun CheckpointRowCard(
                                         },
                                         regenerateEnabled = gpuFree && !starting && !busyElsewhere && !clearingSamples,
                                         onOpen = { onOpen(slot.item) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val visibleSlots = slots.take(6)
+                    val remainingCount = slots.size - 6
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        visibleSlots.forEach { slot ->
+                            val path = slot.item.path
+                            SampleSlotCard(
+                                slot = slot,
+                                width = thumbWidth,
+                                height = thumbHeight,
+                                setBadge = if (showSetBadges && slot.item.setIndex >= 0) "P${slot.item.setIndex + 1}" else null,
+                                rev = sampleRevisions[path].orEmpty(),
+                                regenerating = path in regeneratingPaths,
+                                onRegenerate = if (checkpoint != null && slot.item.setIndex >= 0) {
+                                    { onRegenerate(slot.item, checkpoint) }
+                                } else {
+                                    null
+                                },
+                                regenerateEnabled = gpuFree && !starting && !busyElsewhere && !clearingSamples,
+                                onOpen = { onOpen(slot.item) },
+                            )
+                        }
+                        if (remainingCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .width(thumbWidth)
+                                    .height(thumbHeight)
+                                    .clip(rankoTokens.card)
+                                    .background(colors.bgCard)
+                                    .border(BorderStroke(1.dp, colors.stroke), rankoTokens.card)
+                                    .clickable(onClick = toggleExpanded),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Image,
+                                        contentDescription = "+$remainingCount Photos",
+                                        tint = colors.accentPink,
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                    Text(
+                                        text = "+$remainingCount Photos",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.accentPink,
+                                        maxLines = 1,
+                                        softWrap = false,
                                     )
                                 }
                             }

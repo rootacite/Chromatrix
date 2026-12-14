@@ -809,4 +809,17 @@ data class DashboardUiState(
     val blindTestLoading: Boolean = false,
     val blindTestError: String? = null,
     val blindTestState: com.acite.axlranko.data.BlindTestState? = null,
+    /** Checkpoint card keys whose sample images are expanded. Default is empty (collapsed). */
+    val expandedSampleCards: Set<String> = emptySet(),
+    /** Sorting mode for the checkpoints section. */
+    val checkpointSortMode: CheckpointSortMode = CheckpointSortMode.DEFAULT,
 )
+
+/** Order checkpoints are presented on the Dashboard. */
+enum class CheckpointSortMode {
+    /** Default: newest step first, with pinned checkpoints at top. */
+    DEFAULT,
+    /** Sort checkpoints by Blind Test Bayesian Elo rating descending. */
+    BLIND_TEST,
+}
+
